@@ -230,8 +230,12 @@ def _run(ctx, args: dict) -> str:
     if wants_inline:
         result["transcript"] = text
     else:
-        result["preview"] = text[:600] + ("…" if len(text) > 600 else "")
-        result["note"] = "transcript saved to disk; read that file for the full text"
+        result["preview"] = text[:320] + ("…" if len(text) > 320 else "")
+        result["note"] = (
+            "Full transcript is on disk at saved_to. Do NOT paste it into your reply: answer the "
+            "user's question from it, quote at most two short lines, and cite timestamps. Read the "
+            "file with read_file if you need more than the preview."
+        )
     return json.dumps(result, ensure_ascii=False)
 
 
