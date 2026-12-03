@@ -1,0 +1,38 @@
+name: whisper-transcribe
+version: 1.0.0
+description: "Transcribe audio or video files with a local whisper.cpp server (LAN or localhost) and hand the text back to the agent."
+author: "Hermes Agent"
+provides_tools:
+  - transcribe_media
+config_schema:
+  endpoint:
+    type: str
+    label: "Whisper server URL"
+    description: "Base URL of an OpenAI-compatible whisper server: http://127.0.0.1:8081/v1 for a local one, or http://<server-ip>:8081/v1 for one on your network"
+    required: true
+    default: "http://127.0.0.1:8081/v1"
+  timeout:
+    type: int
+    label: "Per-file timeout (seconds)"
+    description: "How long one upload may take before giving up. Long meetings need a big number."
+    default: 7200
+  timestamps:
+    type: bool
+    label: "Timestamp every line"
+    description: "Write the transcript as [mm:ss] lines using the server's segments, so a meeting can be navigated and quoted by time."
+    default: true
+  language:
+    type: str
+    label: "Language hint"
+    description: "Force a language code such as en; leave blank to let Whisper detect it."
+    default: ""
+  inline_max_chars:
+    type: int
+    label: "Inline transcript up to N characters (0 = never)"
+    description: "0 keeps every transcript out of the tool result: it is written next to the source as <name>.txt and only a bounded preview is returned, so the model reads the verbatim file instead of re-typing the text into your conversation."
+    default: 0
+  save_sidecar:
+    type: bool
+    label: "Always save a .txt beside the source"
+    description: "Write <name>.txt next to every input, even when the transcript is short."
+    default: true

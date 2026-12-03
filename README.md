@@ -1,0 +1,101 @@
+# hermes-whisper-transcribe
+
+A Hermes Agent plugin that lets the agent **transcribe any audio or video file** with a local
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) server — on the same machine or elsewhere on
+your network.
+
+Hermes' built-in speech-to-text is bound to the microphone: the desktop voice stream posts to
+`/api/audio/transcribe`, which only accepts `audio/*` or `video/webm`, and no tool exposes
+transcription of an arbitrary file. Ask the agent to transcribe a `.mp4` and it has nothing to call.
+This plugin adds that missing tool.
+
+```
+you:  transcribe D:\recordings\standup.mp4
+tool: {"saved_to": "D:\\recordings\\standup.txt", "words": 8123, "seconds": 41.2,
+       "preview": "[00:00] Morning everyone..."}
+```
+
+## What it does
+
+- `POST`s the file to an OpenAI-compatible `/v1/audio/transcriptions` endpoint.
+- Writes the transcript next to the source as `<name>.txt` (configurable) and returns the path.
+- Timestamps every line from the server's `verbose_json` segments: `[01:12] so the rollout slips…`.
+- Accepts **any format ffmpeg can read** — mp4, mov, mkv, webm, avi, m4a, mp3, wav, flac, ogg,
+  opus, wma — because the decoding happens on the server via ffmpeg.
+- Keeps long transcripts **out of the tool result**: a 40-minute meeting is tens of thousands of
+  words, and a small local model handed that much text in one result will summarise its own
+  hallucination. The file is the evidence; the preview is a hint.
+
+## Install
+
+```bash
+git clone https://github.com/olympus-sys-daemon/hermes-whisper-transcribe.git \
+  ~/.hermes/plugins/whisper-transcribe
+hermes plugins enable whisper-transcribe
+hermes plugins config whisper-transcribe      # set the endpoint
+```
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/olympus-sys-daemon/hermes-whisper-transcribe.git `
+  "$env:LOCALAPPDATA\hermes\plugins\whisper-transcribe"
+hermes plugins enable whisper-transcribe
+hermes plugins config whisper-transcribe
+```
+
+Then point `endpoint` at your whisper server, for example `http://127.0.0.1:8081/v1` or
+`http://192.168.1.50:8081/v1`.
+
+## Serving the other end
+
+Any OpenAI-compatible whisper server works. `whisper.cpp`'s is the simplest:
+
+```bash
+./build/bin/whisper-server -m models/ggml-large-v3-turbo.bin \
+  --host 0.0.0.0 --port 8081 --convert \
+  --request-path /v1/audio/transcriptions --inference-path ""
+```
+
+`--convert` is what lets the server accept video containers and exotic audio: it shells out to
+ffmpeg. Debian/Ubuntu splits ggml backends into separate packages — install
+`libggml0-backend-vulkan` (or the `-cuda`/`-hip` equivalent) to get off the CPU.
+
+## Settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `endpoint` | `http://127.0.0.1:8081/v1` | Base URL of the whisper server |
+| `timeout` | `7200` | Per-file timeout in seconds |
+| `timestamps` | `true` | Write `[mm:ss]` lines from the server's segments |
+| `language` | `""` | Force a language code; blank lets Whisper detect it |
+| `inline_max_chars` | `0` | Inline the transcript only if shorter than this; `0` never inlines |
+| `save_sidecar` | `true` | Always write `<name>.txt` beside the source |
+
+Per call, `inline: true` overrides the inline budget when you genuinely want the text in the
+conversation.
+
+## Tool
+
+`transcribe_media` (toolset `whisper`)
+
+| Argument | Type | Meaning |
+| --- | --- | --- |
+| `path` | string | Absolute path to the audio or video file |
+| `language` | string | Optional language code |
+| `inline` | boolean | Return the whole transcript even if long |
+
+Returns JSON: `source`, `words`, `seconds`, `endpoint`, and either `transcript`, or `saved_to` plus
+a `preview`. Errors come back as `{"error": "..."}` with the reason — an unreachable server, an
+empty file, or undecodable input all say so plainly.
+
+## Notes
+
+- Nothing leaves your network: the file goes to the whisper server you configured.
+- The transcript is produced by Whisper, not by the language model. The model only ever *reads* it,
+  so the `.txt` on disk is the verbatim record and any summary is model output.
+- No dependency beyond the Python standard library.
+
+## License
+
+MIT
