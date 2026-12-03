@@ -1,6 +1,6 @@
 name: whisper-transcribe
-version: 1.1.1
-description: "Transcribe audio or video files with a local whisper.cpp server (LAN or localhost) and hand the text back to the agent."
+version: 1.2.0
+description: "Transcribe any audio or video file with a local whisper.cpp server and save the full transcript to a .txt; the agent reads the file instead of being handed the text."
 author: "Hermes Agent"
 provides_tools:
   - transcribe_media
@@ -26,13 +26,8 @@ config_schema:
     label: "Language hint"
     description: "Language code such as en or ro. Leave blank only if the server runs with -l auto; whisper-server otherwise defaults to en."
     default: ""
-  inline_max_chars:
-    type: int
-    label: "Inline transcript up to N characters (0 = never)"
-    description: "0 keeps every transcript out of the tool result: it is written next to the source as <name>.txt and only a bounded preview is returned, so the model reads the verbatim file instead of re-typing the text into your conversation."
-    default: 0
-  save_sidecar:
-    type: bool
-    label: "Always save a .txt beside the source"
-    description: "Write <name>.txt next to every input, even when the transcript is short."
-    default: true
+  out_dir:
+    type: str
+    label: "Write transcripts here instead of beside the source"
+    description: "Blank writes <name>.txt next to the input. Set it when the source folder is read-only or on a network share."
+    default: ""

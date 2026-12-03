@@ -22,9 +22,10 @@ tool: {"saved_to": "D:\\recordings\\standup.txt", "words": 8123, "seconds": 41.2
 - Timestamps every line from the server's `verbose_json` segments: `[01:12] so the rollout slips…`.
 - Accepts **any format ffmpeg can read** — mp4, mov, mkv, webm, avi, m4a, mp3, wav, flac, ogg,
   opus, wma — because the decoding happens on the server via ffmpeg.
-- Keeps long transcripts **out of the tool result**: a 40-minute meeting is tens of thousands of
-  words, and a small local model handed that much text in one result will summarise its own
-  hallucination. The file is the evidence; the preview is a hint.
+- **Always saves the complete transcript first**, then returns only its path plus a short preview.
+  Never inlines the text, and there is no switch to make it: a three-hour meeting is hundreds of
+  thousands of characters, and a small local model handed that much in one tool result will
+  summarise its own hallucination. The file is the evidence; the preview is a hint.
 
 ## Install
 
@@ -93,10 +94,10 @@ nothing while the tool appears to hang. Sending straight to the LAN address avoi
 | `timeout` | `7200` | Per-file timeout in seconds |
 | `timestamps` | `true` | Write `[mm:ss]` lines from the server's segments |
 | `language` | `""` | Force a language code; blank lets Whisper detect it |
-| `inline_max_chars` | `0` | Inline the transcript only if shorter than this; `0` never inlines |
-| `save_sidecar` | `true` | Always write `<name>.txt` beside the source |
+| `out_dir` | `""` | Write `.txt` here instead of beside the source (read-only folders, network shares) |
 
-Per call, `inline: true` overrides the inline budget when you genuinely want the text in the
+Every call writes `<stem>.txt` before returning. If that write fails the tool returns an error
+naming the path and pointing at `out_dir` — it will not fall back to dumping the text into the
 conversation.
 
 ## Tool
@@ -107,10 +108,10 @@ conversation.
 | --- | --- | --- |
 | `path` | string | Absolute path to the audio or video file |
 | `language` | string | Optional language code |
-| `inline` | boolean | Return the whole transcript even if long |
+| `language` | string | Optional language code such as `ro` |
 
-Returns JSON: `source`, `words`, `seconds`, `endpoint`, and either `transcript`, or `saved_to` plus
-a `preview`. Errors come back as `{"error": "..."}` with the reason — an unreachable server, an
+Returns JSON: `source`, `saved_to`, `words`, `chars`, `seconds`, and a `preview` (320 characters).
+The word `transcript` never appears in a successful result — that is the point. Errors come back as `{"error": "..."}` with the reason — an unreachable server, an
 empty file, or undecodable input all say so plainly.
 
 ## Notes

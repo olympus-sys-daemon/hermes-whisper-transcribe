@@ -7,10 +7,13 @@ tool, ``transcribe_media``, that POSTs a file to any OpenAI-compatible whisper s
 ``whisper-server`` on the LAN or on localhost — and returns the text.
 
 Settings (Settings → Plugins → whisper-transcribe, or ``hermes plugins config whisper-transcribe``):
-``endpoint`` (base URL ending in ``/v1``), ``timeout``, ``language``, ``inline_max_chars`` and
-``save_sidecar``. Long transcripts are written next to the source as ``<name>.txt`` and only a
-preview is echoed back, because a 4B model reading 40k words of transcript in the tool result will
-confabulate rather than summarise.
+``endpoint`` (base URL ending in ``/v1``), ``timeout``, ``language``, ``timestamps`` and ``out_dir``.
+
+The contract is deliberately one-way: every call writes the **complete** transcript to a ``.txt`` on
+disk before returning, and the tool result carries only a path plus a short preview. A three-hour
+meeting is hundreds of thousands of characters; inlining that would blow the context window and a
+small model would summarise its own hallucination. Saving is not optional and there is no switch to
+turn it off.
 """
 
 from __future__ import annotations
@@ -38,7 +41,8 @@ SCHEMA = {
         "Transcribe an audio or video file to text with the local Whisper server. Any format ffmpeg "
         "can read works: mp4, mov, mkv, webm, avi, m4a, mp3, wav, flac, ogg, opus, wma. Long "
         "transcripts are saved next to the source as "
-        "<name>.txt and only a preview is returned — read that file with read_file when you need the "
+        "ALWAYS saves the complete transcript to <name>.txt and returns only its path plus a short "
+        "preview; it never returns the transcript itself. Read that file with read_file to answer. "
         "whole thing. Use this instead of guessing at audio content."
     ),
     "parameters": {
@@ -50,11 +54,7 @@ SCHEMA = {
             },
             "language": {
                 "type": "string",
-                "description": "Optional language code such as en. Omit to auto-detect.",
-            },
-            "inline": {
-                "type": "boolean",
-                "description": "Return the whole transcript even if it is long. Default false.",
+                "description": "Optional language code such as en or ro. Omit to use the server default.",
             },
         },
         "required": ["path"],
@@ -184,9 +184,8 @@ def _run(ctx, args: dict) -> str:
 
     language = (args.get("language") or _setting(ctx, "language", "") or "").strip() or None
     timeout = float(_setting(ctx, "timeout", 7200, int))
-    inline_max = int(_setting(ctx, "inline_max_chars", 0, int))
-    sidecar = bool(_setting(ctx, "save_sidecar", True, bool))
     timestamps = bool(_setting(ctx, "timestamps", True, bool))
+    out_dir = str(_setting(ctx, "out_dir", "") or "").strip()
     url = _endpoint(ctx)
 
     started = time.time()
@@ -213,30 +212,28 @@ def _run(ctx, args: dict) -> str:
 
     elapsed = time.time() - started
     words = len(text.split())
-    result: dict[str, Any] = {
-        "source": str(path), "words": words, "seconds": round(elapsed, 1), "endpoint": url,
-    }
+    target = (Path(out_dir).expanduser() / f"{path.stem}.txt") if out_dir else path.with_suffix(".txt")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text + "\n", encoding="utf-8")
+    except OSError as exc:
+        return _error(
+            f"transcribed {words} words but could not write {target}: {exc}. "
+            "Set the plugin's out_dir to a writable directory and retry.")
 
-    wants_inline = bool((args or {}).get("inline")) or (inline_max > 0 and len(text) <= inline_max)
-    if sidecar or not wants_inline:
-        target = path.with_suffix(".txt")
-        try:
-            target.write_text(text + "\n", encoding="utf-8")
-            result["saved_to"] = str(target)
-        except OSError as exc:
-            result["save_error"] = str(exc)
-            wants_inline = True
-
-    if wants_inline:
-        result["transcript"] = text
-    else:
-        result["preview"] = text[:320] + ("…" if len(text) > 320 else "")
-        result["note"] = (
-            "Full transcript is on disk at saved_to. Do NOT paste it into your reply: answer the "
-            "user's question from it, quote at most two short lines, and cite timestamps. Read the "
-            "file with read_file if you need more than the preview."
-        )
-    return json.dumps(result, ensure_ascii=False)
+    return json.dumps({
+        "source": str(path),
+        "saved_to": str(target),
+        "words": words,
+        "chars": len(text),
+        "seconds": round(elapsed, 1),
+        "preview": text[:320] + ("…" if len(text) > 320 else ""),
+        "note": (
+            "The complete transcript is saved at saved_to. Answer the user's question by reading "
+            "that file with read_file; quote at most two short lines with timestamps. Never paste "
+            "the whole transcript into the reply."
+        ),
+    }, ensure_ascii=False)
 
 
 def register(ctx) -> None:
