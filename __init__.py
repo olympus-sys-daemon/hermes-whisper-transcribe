@@ -115,14 +115,43 @@ def _post(url: str, path: Path, language: str | None, timeout: float,
         f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{path.name}"\r\n'
         f"Content-Type: {ctype}\r\n\r\n".encode()
     )
-    chunks.append(path.read_bytes())
-    chunks.append(f"\r\n--{boundary}--\r\n".encode())
+    tail = f"\r\n--{boundary}--\r\n".encode()
+    head = b"".join(chunks)
+    size = path.stat().st_size
 
+    class _Body:
+        """Streams head, then the file, then the closing boundary — no second full copy in RAM."""
+
+        def __init__(self) -> None:
+            self._length = len(head) + size + len(tail)
+            self._sent = False
+
+        def __len__(self) -> int:
+            return self._length
+
+        def __iter__(self):
+            if self._sent:
+                return iter(())
+            self._sent = True
+            return self._gen()
+
+        def _gen(self):
+            yield head
+            with open(path, "rb") as fh:
+                while chunk := fh.read(1 << 20):
+                    yield chunk
+            yield tail
+
+    body = _Body()
     req = urllib.request.Request(
-        url, data=b"".join(chunks),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        url, data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
+                 "Content-Length": str(len(body))},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    # A LAN endpoint must not go through a system/corporate proxy: those often accept the
+    # connection and then stall on a large body, which looks exactly like a hung server.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=timeout) as resp:
         payload = json.loads(resp.read().decode("utf-8", "replace"))
     text = payload.get("text")
     if not isinstance(text, str):

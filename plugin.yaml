@@ -1,5 +1,5 @@
 name: whisper-transcribe
-version: 1.0.1
+version: 1.1.0
 description: "Transcribe audio or video files with a local whisper.cpp server (LAN or localhost) and hand the text back to the agent."
 author: "Hermes Agent"
 provides_tools:

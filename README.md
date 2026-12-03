@@ -75,6 +75,16 @@ Romanian transcript. Two ways out:
 Whisper also has a `translate` task that renders any language as English. If your output is *coherent*
 English instead of scrambled English, check whether the `task` set on the server.
 
+## Large files and proxies
+
+The upload streams the file from disk in 1 MiB chunks instead of building the whole multipart body in
+memory, so a 1 GB screen recording does not become two copies in RAM.
+
+It also bypasses the system proxy (`ProxyHandler({})`). On a managed laptop, Python picks up the
+Windows proxy settings, and a corporate security agent can accept the connection to a LAN address and
+then stall on a large body — the server sees the request headers, receives zero bytes, and logs
+nothing while the tool appears to hang. Sending straight to the LAN address avoids that entirely.
+
 ## Settings
 
 | Key | Default | Meaning |
