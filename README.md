@@ -61,6 +61,20 @@ Any OpenAI-compatible whisper server works. `whisper.cpp`'s is the simplest:
 ffmpeg. Debian/Ubuntu splits ggml backends into separate packages — install
 `libggml0-backend-vulkan` (or the `-cuda`/`-hip` equivalent) to get off the CPU.
 
+## Language: the one trap worth knowing
+
+`whisper-server` defaults to `-l en`. If the plugin sends no `language` field, the server force-decodes
+everything as English — so Romanian audio comes back as English-sounding nonsense rather than a
+Romanian transcript. Two ways out:
+
+- Start the server with `-l auto` so unqualified requests auto-detect, or
+- Set `language` in the plugin config (`ro`, `de`, `fr`, …) — the reliable choice for a monolingual
+  recording, because auto-detection runs per 30-second window and can flap between languages on a long
+  file.
+
+Whisper also has a `translate` task that renders any language as English. If your output is *coherent*
+English instead of scrambled English, check whether the `task` set on the server.
+
 ## Settings
 
 | Key | Default | Meaning |

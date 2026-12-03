@@ -1,5 +1,5 @@
 name: whisper-transcribe
-version: 1.0.0
+version: 1.0.1
 description: "Transcribe audio or video files with a local whisper.cpp server (LAN or localhost) and hand the text back to the agent."
 author: "Hermes Agent"
 provides_tools:
@@ -24,7 +24,7 @@ config_schema:
   language:
     type: str
     label: "Language hint"
-    description: "Force a language code such as en; leave blank to let Whisper detect it."
+    description: "Language code such as en or ro. Leave blank only if the server runs with -l auto; whisper-server otherwise defaults to en."
     default: ""
   inline_max_chars:
     type: int
